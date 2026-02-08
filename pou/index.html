@@ -1,0 +1,2463 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+  <title>Pou (1 archivo) — HTML/CSS/JS</title>
+  <style>
+    /* ============================================================
+      POU LITE — 100% 1 ARCHIVO (sin libs, sin assets externos)
+      Instrucciones rápidas:
+      - Navegación: botones inferiores (Casa / Cocina / Baño / Juegos)
+      - Tienda: botón "Tienda" en cada sala (compra items con monedas)
+      - Inventario: botón "Inventario" (usar items consumibles)
+      - Minijuegos (Juegos): HUB con 3 juegos en modal
+      - Settings: botón ⚙ (mute, modo día/noche, reset con confirmación)
+      Guardado automático: localStorage (stats, monedas, inventario, XP, logros, récords, etc.)
+    ============================================================ */
+
+    :root{
+      --bg1:#e9f6ff;
+      --bg2:#ffffff;
+      --card:#ffffffcc;
+      --ink:#18314f;
+      --muted:#5b6b7a;
+      --brand:#3aa6ff;
+      --good:#2ecc71;
+      --warn:#f1c40f;
+      --bad:#e74c3c;
+      --shadow: 0 10px 30px rgba(0,0,0,.10);
+      --radius: 20px;
+      --navH: 84px;
+      --topH: 64px;
+      --safeB: env(safe-area-inset-bottom, 0px);
+      --safeT: env(safe-area-inset-top, 0px);
+      --nightMul: 1;
+      --nightTint: 0;
+    }
+    body.night{
+      --bg1:#0b1220;
+      --bg2:#0e1a30;
+      --card:#0f2036cc;
+      --ink:#e7f0ff;
+      --muted:#a8bbd6;
+      --brand:#6ab8ff;
+      --nightMul: .85;
+      --nightTint: 1;
+    }
+    *{box-sizing:border-box}
+    html,body{height:100%}
+    body{
+      margin:0;
+      font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Arial;
+      color:var(--ink);
+      background: radial-gradient(1200px 700px at 30% -10%, rgba(58,166,255,.25), transparent 60%),
+                  linear-gradient(180deg, var(--bg1), var(--bg2));
+      overflow:hidden;
+      user-select:none;
+      -webkit-tap-highlight-color: transparent;
+    }
+    button{font:inherit}
+    .app{
+      height:100%;
+      display:grid;
+      grid-template-rows: calc(var(--topH) + var(--safeT)) 1fr calc(var(--navH) + var(--safeB));
+    }
+
+    /* Topbar */
+    .topbar{
+      position:relative;
+      padding: calc(12px + var(--safeT)) 14px 10px 14px;
+      display:flex;
+      align-items:center;
+      justify-content:space-between;
+      gap:10px;
+    }
+    .brand{
+      display:flex; align-items:center; gap:10px;
+      font-weight:800;
+      letter-spacing:.2px;
+    }
+    .logoDot{
+      width:34px;height:34px;border-radius:50%;
+      background: radial-gradient(circle at 35% 30%, #fff, rgba(255,255,255,.5) 35%, rgba(58,166,255,.25) 75%),
+                  linear-gradient(180deg, rgba(58,166,255,.85), rgba(58,166,255,.25));
+      box-shadow: var(--shadow);
+      position:relative;
+      overflow:hidden;
+    }
+    .logoDot:after{
+      content:"";
+      position:absolute; inset:-30%;
+      background: radial-gradient(circle, rgba(255,255,255,.35), transparent 55%);
+      transform: translate(20%, 10%);
+    }
+    .coins{
+      display:flex; align-items:center; gap:10px;
+      padding:10px 12px;
+      background: var(--card);
+      border-radius: 999px;
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(10px);
+      min-width: 170px;
+      justify-content: space-between;
+    }
+    .coinIcon{
+      width:22px;height:22px;border-radius:50%;
+      background: radial-gradient(circle at 35% 30%, #fff, rgba(255,255,255,.45) 30%, rgba(241,196,15,.35) 70%),
+                  linear-gradient(180deg, #f1c40f, #d4a307);
+      box-shadow: 0 6px 14px rgba(241,196,15,.25);
+      flex:0 0 auto;
+    }
+    .coins b{font-variant-numeric: tabular-nums}
+    .topBtns{display:flex; gap:8px}
+    .iconBtn{
+      width:42px;height:42px;border-radius:14px;
+      border:0;
+      background: var(--card);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(10px);
+      color: var(--ink);
+      display:grid; place-items:center;
+      cursor:pointer;
+    }
+    .iconBtn:active{transform: translateY(1px)}
+
+    /* Main */
+    .main{
+      position:relative;
+      padding: 12px 14px 14px 14px;
+      overflow:hidden;
+    }
+    .scene{
+      height:100%;
+      display:grid;
+      grid-template-rows: auto 1fr auto;
+      gap:12px;
+    }
+    .roomHeader{
+      display:flex;
+      align-items:flex-start;
+      justify-content:space-between;
+      gap:10px;
+    }
+    .roomTitle{
+      font-size: 18px;
+      font-weight: 850;
+      display:flex; align-items:center; gap:10px;
+    }
+    .pill{
+      display:inline-flex; align-items:center; gap:8px;
+      padding:8px 10px;
+      background: var(--card);
+      border-radius: 999px;
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(10px);
+      font-size: 12px;
+      color: var(--muted);
+      font-weight:700;
+    }
+    .smallBtns{display:flex; gap:8px; flex-wrap:wrap; justify-content:flex-end}
+    .btn{
+      border:0; cursor:pointer;
+      padding:10px 12px;
+      border-radius: 16px;
+      background: var(--card);
+      color: var(--ink);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(10px);
+      font-weight:800;
+    }
+    .btn.primary{
+      background: linear-gradient(180deg, rgba(58,166,255,.95), rgba(58,166,255,.55));
+      color:#0a1b2e;
+    }
+    .btn:active{transform: translateY(1px)}
+    .grid{
+      display:grid;
+      grid-template-columns: 1.15fr .85fr;
+      gap:12px;
+      height:100%;
+      min-height: 0;
+    }
+    @media (max-width: 860px){
+      .grid{grid-template-columns: 1fr; grid-template-rows: auto auto; }
+    }
+    .card{
+      background: var(--card);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow);
+      backdrop-filter: blur(10px);
+      border: 1px solid rgba(255,255,255,.25);
+      overflow:hidden;
+      min-height: 0;
+    }
+    .cardPad{padding:14px}
+    .muted{color:var(--muted)}
+    .tiny{font-size: 12px}
+    .mono{font-variant-numeric: tabular-nums}
+
+    /* Stats */
+    .stats{
+      display:flex;
+      flex-direction:column;
+      gap:10px;
+    }
+    .statRow{
+      display:grid;
+      grid-template-columns: 92px 1fr 42px;
+      align-items:center;
+      gap:10px;
+    }
+    .statName{font-weight:900; font-size: 13px}
+    .bar{
+      height: 14px;
+      background: rgba(0,0,0,.06);
+      border-radius: 999px;
+      overflow:hidden;
+      border: 1px solid rgba(0,0,0,.05);
+      position:relative;
+    }
+    body.night .bar{background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.08);}
+    .fill{
+      height:100%;
+      width:50%;
+      border-radius: 999px;
+      transition: width .35s ease;
+      background: linear-gradient(90deg, var(--good), rgba(46,204,113,.55));
+    }
+    .fill.warn{background: linear-gradient(90deg, var(--warn), rgba(241,196,15,.55));}
+    .fill.bad{background: linear-gradient(90deg, var(--bad), rgba(231,76,60,.55));}
+    .pct{font-weight:900; font-size:12px; color:var(--muted); text-align:right}
+
+    /* Pou Stage */
+    .stage{
+      position:relative;
+      height: 100%;
+      min-height: 320px;
+      display:grid;
+      grid-template-rows: 1fr auto;
+      gap:12px;
+    }
+    .stageArea{
+      position:relative;
+      border-radius: var(--radius);
+      overflow:hidden;
+      background:
+        radial-gradient(700px 380px at 50% 10%, rgba(58,166,255,.18), transparent 65%),
+        radial-gradient(700px 380px at 20% 90%, rgba(46,204,113,.10), transparent 60%),
+        linear-gradient(180deg, rgba(255,255,255,.35), rgba(255,255,255,.10));
+      border: 1px solid rgba(255,255,255,.25);
+      display:grid;
+      place-items:center;
+      padding: 14px;
+    }
+    body.night .stageArea{
+      background:
+        radial-gradient(700px 380px at 50% 10%, rgba(106,184,255,.18), transparent 65%),
+        radial-gradient(700px 380px at 20% 90%, rgba(46,204,113,.08), transparent 60%),
+        linear-gradient(180deg, rgba(255,255,255,.10), rgba(0,0,0,.05));
+      border-color: rgba(255,255,255,.10);
+    }
+    .bubble{
+      position:absolute;
+      top:14px;
+      left:14px;
+      max-width: 70%;
+      padding: 10px 12px;
+      border-radius: 16px;
+      background: rgba(255,255,255,.75);
+      color:#1c2b3b;
+      box-shadow: var(--shadow);
+      font-weight:800;
+      font-size: 13px;
+      transform: translateY(-6px);
+      opacity:0;
+      transition: opacity .25s ease, transform .25s ease;
+      pointer-events:none;
+    }
+    body.night .bubble{background: rgba(20,35,55,.85); color: var(--ink);}
+    .bubble.show{opacity:1; transform: translateY(0)}
+    .pouWrap{
+      width:min(340px, 72vw);
+      aspect-ratio: 1 / 1.05;
+      position:relative;
+      filter: drop-shadow(0 18px 20px rgba(0,0,0,.14));
+      transform: translateZ(0);
+    }
+    #pouCanvas{
+      position:absolute;
+      inset:0;
+      width:100%;
+      height:100%;
+      display:block;
+      border-radius: 40% 40% 46% 46% / 46% 46% 56% 56%;
+    }
+    .statusBadge{
+      position:absolute;
+      right:14px;
+      top:14px;
+      padding: 8px 10px;
+      border-radius: 999px;
+      background: var(--card);
+      box-shadow: var(--shadow);
+      font-weight:900;
+      font-size: 12px;
+      color: var(--muted);
+      backdrop-filter: blur(10px);
+    }
+
+    /* Action row */
+    .actions{
+      display:flex;
+      gap:8px;
+      flex-wrap:wrap;
+      justify-content: space-between;
+      align-items:center;
+    }
+    .leftActions,.rightActions{display:flex; gap:8px; flex-wrap:wrap}
+    .chip{
+      padding: 10px 12px;
+      border-radius: 999px;
+      border:0; cursor:pointer;
+      background: rgba(0,0,0,.06);
+      color: var(--ink);
+      font-weight:900;
+    }
+    body.night .chip{background: rgba(255,255,255,.10)}
+    .chip.primary{background: rgba(58,166,255,.25)}
+    .chip:active{transform: translateY(1px)}
+
+    /* Nav */
+    .nav{
+      padding: 10px 14px calc(10px + var(--safeB)) 14px;
+      display:grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap:10px;
+    }
+    .navBtn{
+      border:0; cursor:pointer;
+      padding: 12px 10px;
+      border-radius: 18px;
+      background: var(--card);
+      color: var(--muted);
+      box-shadow: var(--shadow);
+      font-weight:900;
+      display:flex; align-items:center; justify-content:center; gap:8px;
+      backdrop-filter: blur(10px);
+    }
+    .navBtn.active{
+      color: var(--ink);
+      outline: 2px solid rgba(58,166,255,.35);
+      background: linear-gradient(180deg, rgba(58,166,255,.25), rgba(255,255,255,.10));
+    }
+    body.night .navBtn.active{
+      outline-color: rgba(106,184,255,.35);
+      background: linear-gradient(180deg, rgba(106,184,255,.18), rgba(255,255,255,.06));
+    }
+
+    /* Modals */
+    .overlay{
+      position:absolute;
+      inset:0;
+      background: rgba(0,0,0,.35);
+      display:none;
+      align-items:center;
+      justify-content:center;
+      padding: 14px;
+      z-index: 50;
+    }
+    .overlay.show{display:flex}
+    .modal{
+      width:min(720px, 96vw);
+      max-height: 86vh;
+      overflow:auto;
+      border-radius: 22px;
+      background: var(--card);
+      box-shadow: var(--shadow);
+      border: 1px solid rgba(255,255,255,.25);
+      backdrop-filter: blur(12px);
+    }
+    .modalHead{
+      position:sticky; top:0;
+      display:flex; align-items:center; justify-content:space-between;
+      padding: 12px 14px;
+      background: linear-gradient(180deg, rgba(255,255,255,.65), rgba(255,255,255,.30));
+      border-bottom: 1px solid rgba(0,0,0,.06);
+      z-index: 1;
+    }
+    body.night .modalHead{
+      background: linear-gradient(180deg, rgba(15,32,54,.85), rgba(15,32,54,.60));
+      border-bottom-color: rgba(255,255,255,.08);
+    }
+    .modalHead h3{margin:0;font-weight:950}
+    .closeX{width:42px;height:42px;border-radius:14px;border:0;cursor:pointer;background: rgba(0,0,0,.06);font-weight:1000}
+    body.night .closeX{background: rgba(255,255,255,.10)}
+    .modalBody{padding: 14px}
+    .sectionTitle{margin:0 0 8px 0; font-weight:950}
+    .shopGrid{
+      display:grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap:10px;
+    }
+    @media (max-width: 560px){ .shopGrid{grid-template-columns: 1fr;} }
+    .item{
+      border-radius: 18px;
+      padding: 12px;
+      background: rgba(0,0,0,.05);
+      border: 1px solid rgba(0,0,0,.05);
+      display:grid;
+      grid-template-columns: 46px 1fr auto;
+      gap:10px;
+      align-items:center;
+    }
+    body.night .item{background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.08)}
+    .ico{
+      width:46px;height:46px;border-radius: 16px;
+      display:grid; place-items:center;
+      font-size: 22px;
+      background: rgba(58,166,255,.18);
+      border: 1px solid rgba(58,166,255,.25);
+    }
+    .item b{display:block}
+    .item .desc{font-size: 12px; color: var(--muted); margin-top:2px}
+    .buyBtn{
+      border:0; cursor:pointer;
+      padding: 10px 12px;
+      border-radius: 16px;
+      background: linear-gradient(180deg, rgba(58,166,255,.95), rgba(58,166,255,.55));
+      font-weight:950;
+      color:#0a1b2e;
+      white-space:nowrap;
+    }
+    .buyBtn:disabled{opacity:.5; filter:saturate(.6); cursor:not-allowed}
+    .invList{
+      display:flex; flex-direction:column; gap:10px;
+    }
+    .invItem{
+      display:grid;
+      grid-template-columns: 46px 1fr auto;
+      gap:10px;
+      align-items:center;
+      padding: 12px;
+      border-radius: 18px;
+      background: rgba(0,0,0,.05);
+      border: 1px solid rgba(0,0,0,.05);
+    }
+    body.night .invItem{background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.08)}
+    .qty{font-weight:950; color:var(--muted)}
+    .useBtn{
+      border:0; cursor:pointer;
+      padding: 10px 12px;
+      border-radius: 16px;
+      background: rgba(46,204,113,.22);
+      border: 1px solid rgba(46,204,113,.30);
+      font-weight:950;
+      color: var(--ink);
+    }
+    .useBtn:disabled{opacity:.5; cursor:not-allowed}
+    .row{
+      display:flex; gap:10px; flex-wrap:wrap; align-items:center; justify-content:space-between;
+    }
+    .toggle{
+      display:flex; align-items:center; gap:10px; font-weight:900;
+      padding: 10px 12px;
+      border-radius: 18px;
+      background: rgba(0,0,0,.05);
+      border: 1px solid rgba(0,0,0,.05);
+    }
+    body.night .toggle{background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.08)}
+    .switch{
+      width:48px;height:26px;border-radius:999px;
+      background: rgba(0,0,0,.15);
+      position:relative;
+      flex: 0 0 auto;
+    }
+    body.night .switch{background: rgba(255,255,255,.18)}
+    .knob{
+      width:22px;height:22px;border-radius:50%;
+      background: rgba(255,255,255,.9);
+      position:absolute; top:2px; left:2px;
+      transition: left .2s ease;
+    }
+    .switch.on{background: rgba(58,166,255,.35)}
+    .switch.on .knob{left:24px}
+    .danger{
+      background: rgba(231,76,60,.18);
+      border: 1px solid rgba(231,76,60,.25);
+    }
+
+    /* Mini game */
+    .gameWrap{
+      display:flex; flex-direction:column; gap:10px;
+      height: 100%;
+      min-height: 0;
+    }
+    .gameBox{
+      position:relative;
+      flex:1 1 auto;
+      min-height: 280px;
+      border-radius: var(--radius);
+      overflow:hidden;
+      background:
+        radial-gradient(600px 300px at 50% -10%, rgba(241,196,15,.22), transparent 60%),
+        linear-gradient(180deg, rgba(255,255,255,.35), rgba(255,255,255,.10));
+      border: 1px solid rgba(255,255,255,.25);
+    }
+    body.night .gameBox{
+      background:
+        radial-gradient(600px 300px at 50% -10%, rgba(241,196,15,.18), transparent 60%),
+        linear-gradient(180deg, rgba(255,255,255,.10), rgba(0,0,0,.05));
+      border-color: rgba(255,255,255,.10);
+    }
+    #gameCanvas{
+      width:100%;
+      height:100%;
+      display:block;
+    }
+    .gameHud{
+      display:flex; align-items:center; justify-content:space-between; gap:10px;
+      padding: 10px 12px;
+      border-radius: 18px;
+      background: rgba(0,0,0,.05);
+      border: 1px solid rgba(0,0,0,.05);
+    }
+    body.night .gameHud{background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.08)}
+    .toast{
+      position:absolute;
+      left:50%;
+      transform: translateX(-50%);
+      bottom: calc(var(--navH) + var(--safeB) + 14px);
+      background: rgba(0,0,0,.78);
+      color:white;
+      padding: 10px 12px;
+      border-radius: 14px;
+      font-weight:900;
+      opacity:0;
+      pointer-events:none;
+      transition: opacity .25s ease, transform .25s ease;
+      z-index: 60;
+      max-width: 92vw;
+      text-align:center;
+    }
+    .toast.show{opacity:1; transform: translateX(-50%) translateY(-4px);}
+
+    /* Achievements */
+    .badge{
+      display:inline-flex; align-items:center; gap:8px;
+      padding:8px 10px;
+      border-radius: 999px;
+      background: rgba(46,204,113,.18);
+      border: 1px solid rgba(46,204,113,.25);
+      font-weight:950;
+      font-size: 12px;
+    }
+    .achList{display:flex; flex-wrap:wrap; gap:8px}
+
+    /* Reduce motion */
+    @media (prefers-reduced-motion: reduce){
+      .fill{transition:none}
+      .toast{transition:none}
+      .bubble{transition:none}
+    }
+  </style>
+</head>
+
+<body>
+  <div class="app" id="app">
+    <!-- TOPBAR -->
+    <div class="topbar">
+      <div class="brand">
+        <div class="logoDot" aria-hidden="true"></div>
+        <div>
+          <div style="font-size:14px; font-weight:950; line-height:1.1">Pou Lite</div>
+          <div class="tiny muted" id="topSub">Cuidalo • Jugá • Subí de nivel</div>
+        </div>
+      </div>
+
+      <div class="coins" title="Monedas">
+        <div style="display:flex; align-items:center; gap:10px;">
+          <div class="coinIcon" aria-hidden="true"></div>
+          <div style="display:flex; flex-direction:column; line-height:1.05">
+            <span class="tiny muted">Monedas</span>
+            <b class="mono" id="coinsText">0</b>
+          </div>
+        </div>
+        <div class="tiny muted mono" id="levelText">Lv 1 • 0%</div>
+      </div>
+
+      <div class="topBtns">
+        <button class="iconBtn" id="btnInv" title="Inventario">🎒</button>
+        <button class="iconBtn" id="btnSettings" title="Settings">⚙</button>
+      </div>
+    </div>
+
+    <!-- MAIN -->
+    <div class="main">
+      <div class="scene">
+        <div class="roomHeader">
+          <div class="roomTitle" id="roomTitle">🏠 Casa</div>
+          <div class="smallBtns">
+            <button class="btn" id="btnShop">🛒 Tienda</button>
+            <button class="btn primary" id="btnPet">✨ Mimar</button>
+          </div>
+        </div>
+
+        <div class="grid">
+          <!-- LEFT: STAGE / ROOM -->
+          <div class="card">
+            <div class="cardPad stage">
+              <div class="stageArea">
+                <div class="bubble" id="bubble">Hola!</div>
+                <div class="statusBadge" id="moodBadge">🙂 Feliz</div>
+
+                <div class="pouWrap" id="pouWrap" aria-label="Pou">
+                  <canvas id="pouCanvas"></canvas>
+                </div>
+              </div>
+
+              <div class="actions">
+                <div class="leftActions">
+                  <button class="chip" id="btnSleep">😴 Dormir</button>
+                  <button class="chip" id="btnClean">🧼 Limpiar</button>
+                  <button class="chip" id="btnHeal">💊 Curar</button>
+                </div>
+                <div class="rightActions">
+                  <button class="chip primary" id="btnWork">🪙 Trabajo rápido</button>
+                </div>
+              </div>
+              <div class="tiny muted">
+                Consejos: si <b>Hambre</b> llega a 0, baja <b>Salud</b>. Si <b>Energía</b> llega a 0, se duerme solo.
+              </div>
+            </div>
+          </div>
+
+          <!-- RIGHT: STATS -->
+          <div class="card">
+            <div class="cardPad">
+              <div class="row" style="margin-bottom:8px">
+                <div>
+                  <div style="font-weight:950">📊 Stats</div>
+                  <div class="tiny muted">Decaen con el tiempo</div>
+                </div>
+                <div class="pill" id="timePill">⏱ cada 6s</div>
+              </div>
+
+              <div class="stats" id="statsBox"></div>
+
+              <hr style="border:0; border-top:1px solid rgba(0,0,0,.08); margin:12px 0">
+              <div class="row">
+                <div>
+                  <div style="font-weight:950">⭐ XP</div>
+                  <div class="tiny muted">Subís al cuidar + jugar</div>
+                </div>
+                <div class="pill mono" id="xpPill">0 / 100</div>
+              </div>
+              <div class="bar" style="height:16px; margin-top:8px">
+                <div class="fill" id="xpFill" style="width:0%"></div>
+              </div>
+
+              <div style="margin-top:12px">
+                <div style="font-weight:950; margin-bottom:6px">🏆 Logros</div>
+                <div class="achList" id="achList"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Room footer (optional hints) -->
+        <div class="tiny muted" id="roomHint">
+          Casa: mantené todo arriba para que tu Pou esté feliz.
+        </div>
+      </div>
+
+      <div class="toast" id="toast">Toast</div>
+
+      <!-- MODALS -->
+      <div class="overlay" id="overlay">
+        <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modalTitle">
+          <div class="modalHead">
+            <h3 id="modalTitle">Modal</h3>
+            <button class="closeX" id="btnCloseModal">✕</button>
+          </div>
+          <div class="modalBody" id="modalBody"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- NAV -->
+    <div class="nav">
+      <button class="navBtn active" data-tab="home">🏠 Casa</button>
+      <button class="navBtn" data-tab="kitchen">🍎 Cocina</button>
+      <button class="navBtn" data-tab="bath">🛁 Baño</button>
+      <button class="navBtn" data-tab="games">🎮 Juegos</button>
+    </div>
+  </div>
+
+<script>
+(() => {
+  "use strict";
+
+  /* -------------------------
+    Utilidades
+  ------------------------- */
+  const $ = (sel, el=document) => el.querySelector(sel);
+  const $$ = (sel, el=document) => Array.from(el.querySelectorAll(sel));
+  const clamp = (v,min,max)=> Math.max(min, Math.min(max, v));
+  const lerp = (a,b,t)=> a + (b-a)*t;
+  const now = ()=> Date.now();
+
+  function fmt(n){
+    return Math.floor(n).toLocaleString("es-AR");
+  }
+
+  /* -------------------------
+    Guardado / Estado
+  ------------------------- */
+  const SAVE_KEY = "POU_LITE_SAVE_V1";
+
+  const DEFAULT = {
+    v: 1,
+    createdAt: now(),
+    lastTick: now(),
+    coins: 60,
+    xp: 0,
+    level: 1,
+    muted: false,
+    night: false,
+    achievements: {
+      firstBuy:false,
+      firstGame:false,
+      rich:false,
+      caretaker:false,
+      survivor:false
+    },
+    notifications: {
+      enabled: true,
+      lastNag: 0
+    },
+    pou: {
+      mood: "happy", // happy, sad, sick, sleepy
+      name: "Pou"
+    },
+    stats: {
+      hunger: 82,
+      fun: 70,
+      energy: 68,
+      hygiene: 75,
+      health: 90
+    },
+    inventory: {
+      apple: 0,
+      burger: 0,
+      soap: 0,
+      medicine: 0,
+      toyball: 0,
+      toyduck: 0
+    },
+    settings: {
+      decayIntervalSec: 6
+    },
+    game: {
+      bests: {
+        catch: 0,      // Atrapa Monedas (mejor = mayor)
+        react: 9999,   // Reacción (mejor = menor ms)
+        pop: 0         // Burbujas (mejor = mayor)
+      }
+    }
+  };
+
+  function load(){
+    try{
+      const raw = localStorage.getItem(SAVE_KEY);
+      if(!raw) return structuredClone(DEFAULT);
+      const data = JSON.parse(raw);
+      return deepMerge(structuredClone(DEFAULT), data);
+    }catch(e){
+      console.warn("Save corrupt, using default", e);
+      return structuredClone(DEFAULT);
+    }
+  }
+
+  function deepMerge(base, incoming){
+    if(incoming && typeof incoming === "object"){
+      for(const k of Object.keys(incoming)){
+        if(incoming[k] && typeof incoming[k] === "object" && !Array.isArray(incoming[k])){
+          base[k] = deepMerge(base[k] ?? {}, incoming[k]);
+        } else {
+          base[k] = incoming[k];
+        }
+      }
+    }
+    return base;
+  }
+
+  function save(){
+    state.lastTick = state.lastTick || now();
+    localStorage.setItem(SAVE_KEY, JSON.stringify(state));
+  }
+
+  function resetSave(){
+    localStorage.removeItem(SAVE_KEY);
+    state = structuredClone(DEFAULT);
+    applyTheme();
+    save();
+    toast("✅ Reset hecho. Empezaste de nuevo.");
+    renderAll();
+  }
+
+  let state = load();
+
+  // ✅ Migración automática (si venías con "bestScore" viejo)
+  (function migrateGameSave(){
+    state.game ||= {};
+    state.game.bests ||= {catch:0, react:9999, pop:0};
+    if(typeof state.game.bestScore === "number"){
+      state.game.bests.catch = Math.max(state.game.bests.catch||0, state.game.bestScore);
+      delete state.game.bestScore;
+      save();
+    }
+  })();
+
+  /* -------------------------
+    UI refs
+  ------------------------- */
+  const coinsText = $("#coinsText");
+  const levelText = $("#levelText");
+  const xpPill = $("#xpPill");
+  const xpFill = $("#xpFill");
+  const statsBox = $("#statsBox");
+  const moodBadge = $("#moodBadge");
+  const bubble = $("#bubble");
+  const roomTitle = $("#roomTitle");
+  const roomHint = $("#roomHint");
+  const timePill = $("#timePill");
+  const achList = $("#achList");
+
+  const overlay = $("#overlay");
+  const modalTitle = $("#modalTitle");
+  const modalBody = $("#modalBody");
+  const btnCloseModal = $("#btnCloseModal");
+
+  const btnShop = $("#btnShop");
+  const btnInv = $("#btnInv");
+  const btnSettings = $("#btnSettings");
+  const btnPet = $("#btnPet");
+
+  const btnSleep = $("#btnSleep");
+  const btnClean = $("#btnClean");
+  const btnHeal = $("#btnHeal");
+  const btnWork = $("#btnWork");
+
+  const navBtns = $$(".navBtn");
+
+  /* -------------------------
+    Theme
+  ------------------------- */
+  function applyTheme(){
+    document.body.classList.toggle("night", !!state.night);
+  }
+  applyTheme();
+
+  /* -------------------------
+    Audio (WebAudio, sin archivos)
+  ------------------------- */
+  let audioCtx = null;
+  function beep(type="coin"){
+    if(state.muted) return;
+    try{
+      if(!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      const t0 = audioCtx.currentTime;
+
+      const osc = audioCtx.createOscillator();
+      const gain = audioCtx.createGain();
+      osc.connect(gain);
+      gain.connect(audioCtx.destination);
+
+      let f1=440, f2=660, dur=0.12;
+      if(type==="coin"){ f1=880; f2=1320; dur=0.10; }
+      if(type==="bad"){ f1=180; f2=140; dur=0.18; }
+      if(type==="ok"){ f1=520; f2=620; dur=0.14; }
+      if(type==="sleep"){ f1=220; f2=180; dur=0.22; }
+
+      osc.type = "sine";
+      osc.frequency.setValueAtTime(f1, t0);
+      osc.frequency.exponentialRampToValueAtTime(f2, t0 + dur);
+
+      gain.gain.setValueAtTime(0.0001, t0);
+      gain.gain.exponentialRampToValueAtTime(0.12, t0 + 0.02);
+      gain.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.02);
+    }catch(e){}
+  }
+
+  /* -------------------------
+    Notificaciones
+  ------------------------- */
+  function maybeRequestNotif(){
+    if(!("Notification" in window)) return;
+    if(!state.notifications.enabled) return;
+  }
+  function notify(msg){
+    if(!state.notifications.enabled) return;
+    if(!("Notification" in window)) return;
+    if(Notification.permission !== "granted") return;
+    const n = new Notification("Pou Lite", { body: msg });
+    setTimeout(()=> n.close?.(), 4000);
+  }
+
+  /* -------------------------
+    Stats / Consecuencias
+  ------------------------- */
+  const STAT_META = [
+    {key:"hunger",  name:"Hambre",   icon:"🍗"},
+    {key:"fun",     name:"Diversión",icon:"🎉"},
+    {key:"energy",  name:"Energía",  icon:"⚡"},
+    {key:"hygiene", name:"Higiene",  icon:"🧼"},
+    {key:"health",  name:"Salud",    icon:"❤️"},
+  ];
+
+  function getMood(){
+    const s = state.stats;
+    if(s.energy <= 0) return "sleepy";
+    if(s.health <= 25 || (s.hunger<=10 && s.hygiene<=10)) return "sick";
+    if(s.hunger<=20 || s.fun<=20 || s.hygiene<=20) return "sad";
+    return "happy";
+  }
+
+  function moodLabel(m){
+    if(m==="happy") return "🙂 Feliz";
+    if(m==="sad") return "🙁 Triste";
+    if(m==="sick") return "🤒 Enfermo";
+    if(m==="sleepy") return "😴 Dormido";
+    return "🙂";
+  }
+
+  function addStat(key, amt){
+    state.stats[key] = clamp(state.stats[key] + amt, 0, 100);
+  }
+
+  function addCoins(amt){
+    state.coins = Math.max(0, state.coins + amt);
+    if(amt>0) beep("coin");
+    if(state.coins >= 500 && !state.achievements.rich){
+      state.achievements.rich = true;
+      toast("🏆 Logro: ¡Rico! (500+ monedas)");
+      beep("ok");
+    }
+  }
+
+  function addXP(amt){
+    if(amt<=0) return;
+    state.xp += amt;
+    while(state.xp >= xpToNext(state.level)){
+      state.xp -= xpToNext(state.level);
+      state.level += 1;
+      toast(`⭐ ¡Subiste a nivel ${state.level}!`);
+      beep("ok");
+    }
+  }
+  function xpToNext(level){
+    return Math.floor(100 + (level-1)*35 + Math.pow(level-1, 1.15)*22);
+  }
+
+  function tickDecay(elapsedSec){
+    const step = state.settings.decayIntervalSec;
+    const steps = Math.floor(elapsedSec / step);
+    if(steps <= 0) return;
+
+    for(let i=0;i<steps;i++){
+      addStat("hunger",  -1.4);
+      addStat("fun",     -1.2);
+      addStat("energy",  -0.9);
+      addStat("hygiene", -1.0);
+
+      if(state.stats.hunger <= 0) addStat("health", -2.2);
+      if(state.stats.hygiene <= 0) addStat("health", -1.2);
+      if(state.stats.fun <= 5) addStat("energy", -1.0);
+
+      if(state.stats.energy <= 0){
+        const bonus = state.stats.hunger<=0 ? 0.6 : 1.2;
+        addStat("energy", +bonus);
+        addStat("fun", -0.3);
+      }
+
+      if(state.stats.health <= 0){
+        state.stats.health = 1;
+        toast("⚠ Tu Pou está muy mal... ¡Curálo!");
+        beep("bad");
+      }
+    }
+
+    const s = state.stats;
+    if(!state.achievements.caretaker){
+      const ok = Object.values(s).every(v => v >= 80);
+      if(ok){
+        state.achievements.caretaker = true;
+        toast("🏆 Logro: Cuidador (todo ≥ 80)");
+        beep("ok");
+      }
+    }
+
+    if(!state.achievements.survivor){
+      const hours = (now() - state.createdAt) / 36e5;
+      if(hours >= 24){
+        state.achievements.survivor = true;
+        toast("🏆 Logro: Sobreviviente (24h)");
+        beep("ok");
+      }
+    }
+
+    const nagCooldown = 8 * 60 * 1000;
+    if(state.notifications.enabled && now() - (state.notifications.lastNag||0) > nagCooldown){
+      if(state.stats.hunger <= 15){
+        state.notifications.lastNag = now();
+        notify("Tu Pou tiene hambre 😟");
+      } else if(state.stats.energy <= 15){
+        state.notifications.lastNag = now();
+        notify("Tu Pou está cansado 😴");
+      } else if(state.stats.hygiene <= 15){
+        state.notifications.lastNag = now();
+        notify("Tu Pou necesita baño 🧼");
+      }
+    }
+
+    addXP(steps * 1);
+    state.lastTick = state.lastTick + steps*step*1000;
+  }
+
+  /* -------------------------
+    Render
+  ------------------------- */
+  function barClass(v){
+    if(v <= 25) return "bad";
+    if(v <= 55) return "warn";
+    return "";
+  }
+
+  function renderStats(){
+    statsBox.innerHTML = "";
+    const s = state.stats;
+    for(const meta of STAT_META){
+      const v = s[meta.key];
+      const row = document.createElement("div");
+      row.className = "statRow";
+      row.innerHTML = `
+        <div class="statName">${meta.icon} ${meta.name}</div>
+        <div class="bar" aria-label="${meta.name}">
+          <div class="fill ${barClass(v)}" style="width:${clamp(v,0,100)}%"></div>
+        </div>
+        <div class="pct mono">${Math.round(v)}%</div>
+      `;
+      statsBox.appendChild(row);
+    }
+  }
+
+  function renderTop(){
+    coinsText.textContent = fmt(state.coins);
+    const pct = Math.floor((state.xp / xpToNext(state.level))*100);
+    levelText.textContent = `Lv ${state.level} • ${pct}%`;
+    xpPill.textContent = `${fmt(state.xp)} / ${fmt(xpToNext(state.level))}`;
+    xpFill.style.width = `${clamp(pct,0,100)}%`;
+    timePill.textContent = `⏱ cada ${state.settings.decayIntervalSec}s`;
+  }
+
+  function renderMood(){
+    const m = getMood();
+    state.pou.mood = m;
+    $("#topSub").textContent = (m==="happy") ? "Tu Pou está feliz"
+      : (m==="sad") ? "Tu Pou necesita atención"
+      : (m==="sick") ? "Tu Pou está enfermo"
+      : "Tu Pou se está durmiendo";
+    moodBadge.textContent = moodLabel(m);
+  }
+
+  function renderAchievements(){
+    const A = state.achievements;
+    const items = [];
+    if(A.firstBuy) items.push("🛍️ Primera compra");
+    if(A.firstGame) items.push("🎮 Primer juego");
+    if(A.rich) items.push("💰 Rico");
+    if(A.caretaker) items.push("🤝 Cuidador");
+    if(A.survivor) items.push("🕒 Sobreviviente");
+    if(items.length===0){
+      achList.innerHTML = `<span class="tiny muted">Todavía no desbloqueaste logros. Jugá un poco 🙂</span>`;
+      return;
+    }
+    achList.innerHTML = items.map(t=>`<span class="badge">${t}</span>`).join("");
+  }
+
+  function renderAll(){
+    renderTop();
+    renderStats();
+    renderMood();
+    renderAchievements();
+    drawPou();
+  }
+
+  /* -------------------------
+    Toast + Bubble
+  ------------------------- */
+  const toastEl = $("#toast");
+  let toastTimer = null;
+  function toast(msg){
+    toastEl.textContent = msg;
+    toastEl.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(()=> toastEl.classList.remove("show"), 2200);
+  }
+
+  let bubbleTimer=null;
+  function say(msg){
+    bubble.textContent = msg;
+    bubble.classList.add("show");
+    clearTimeout(bubbleTimer);
+    bubbleTimer = setTimeout(()=> bubble.classList.remove("show"), 1700);
+  }
+
+  /* -------------------------
+    Tabs / Pantallas
+  ------------------------- */
+  let currentTab = "home";
+
+  function setTab(tab){
+    currentTab = tab;
+    navBtns.forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
+
+    if(tab==="home"){
+      roomTitle.textContent = "🏠 Casa";
+      roomHint.textContent = "Casa: mantené todo arriba para que tu Pou esté feliz.";
+      btnShop.style.display = "";
+      btnPet.style.display = "";
+    } else if(tab==="kitchen"){
+      roomTitle.textContent = "🍎 Cocina";
+      roomHint.textContent = "Cocina: comprá comida y usala para subir Hambre.";
+      btnShop.style.display = "";
+      btnPet.style.display = "none";
+    } else if(tab==="bath"){
+      roomTitle.textContent = "🛁 Baño";
+      roomHint.textContent = "Baño: jabón y limpieza para subir Higiene.";
+      btnShop.style.display = "";
+      btnPet.style.display = "none";
+    } else if(tab==="games"){
+      roomTitle.textContent = "🎮 Juegos";
+      roomHint.textContent = "Minijuegos: jugá para ganar monedas y XP.";
+      btnShop.style.display = "none";
+      btnPet.style.display = "none";
+      openGameModal(); // ✅ HUB
+    }
+
+    btnSleep.style.display = "";
+    btnClean.style.display = (tab==="bath" || tab==="home") ? "" : "";
+    btnHeal.style.display = (tab==="home") ? "" : "";
+    btnWork.style.display = (tab==="home") ? "" : "";
+
+    renderAll();
+    save();
+  }
+
+  navBtns.forEach(btn=>{
+    btn.addEventListener("click", ()=> setTab(btn.dataset.tab));
+  });
+
+  /* -------------------------
+    Tienda + Inventario
+  ------------------------- */
+  const SHOP = [
+    {id:"apple",   cat:"Comida", icon:"🍎", name:"Manzana", price: 8,  desc:"+12 Hambre +2 Salud",  apply:()=>{ addStat("hunger", +12); addStat("health", +2);} },
+    {id:"burger",  cat:"Comida", icon:"🍔", name:"Hamburguesa", price: 18, desc:"+28 Hambre -3 Higiene", apply:()=>{ addStat("hunger", +28); addStat("hygiene", -3);} },
+    {id:"soap",    cat:"Baño",   icon:"🧼", name:"Jabón", price: 10, desc:"+26 Higiene", apply:()=>{ addStat("hygiene", +26);} },
+    {id:"medicine",cat:"Medicina",icon:"💊", name:"Medicina", price: 22, desc:"+25 Salud", apply:()=>{ addStat("health", +25);} },
+    {id:"toyball", cat:"Juguetes",icon:"⚽", name:"Pelota", price: 12, desc:"+18 Diversión", apply:()=>{ addStat("fun", +18);} },
+    {id:"toyduck", cat:"Juguetes",icon:"🦆", name:"Pato", price: 14, desc:"+22 Diversión -2 Energía", apply:()=>{ addStat("fun", +22); addStat("energy", -2);} },
+  ];
+
+  function openModal(title, contentNode){
+    modalTitle.textContent = title;
+    modalBody.innerHTML = "";
+    modalBody.appendChild(contentNode);
+    overlay.classList.add("show");
+  }
+  function closeModal(){
+    overlay.classList.remove("show");
+  }
+  btnCloseModal.addEventListener("click", closeModal);
+  overlay.addEventListener("click", (e)=>{
+    if(e.target === overlay) closeModal();
+  });
+
+  btnShop.addEventListener("click", ()=> openShop());
+  btnInv.addEventListener("click", ()=> openInventory());
+  btnSettings.addEventListener("click", ()=> openSettings());
+
+  function openShop(){
+    const wrap = document.createElement("div");
+
+    let catsAllowed = null;
+    if(currentTab==="kitchen") catsAllowed = new Set(["Comida"]);
+    if(currentTab==="bath") catsAllowed = new Set(["Baño"]);
+    if(currentTab==="home") catsAllowed = new Set(["Comida","Baño","Medicina","Juguetes"]);
+
+    const groups = {};
+    for(const it of SHOP){
+      if(catsAllowed && !catsAllowed.has(it.cat)) continue;
+      (groups[it.cat] ||= []).push(it);
+    }
+
+    for(const [cat, items] of Object.entries(groups)){
+      const h = document.createElement("h4");
+      h.className = "sectionTitle";
+      h.textContent = cat;
+      wrap.appendChild(h);
+
+      const grid = document.createElement("div");
+      grid.className = "shopGrid";
+      for(const it of items){
+        const can = state.coins >= it.price;
+        const div = document.createElement("div");
+        div.className = "item";
+        div.innerHTML = `
+          <div class="ico">${it.icon}</div>
+          <div>
+            <b>${it.name}</b>
+            <div class="desc">${it.desc}</div>
+            <div class="tiny muted">Precio: <b class="mono">${it.price}</b> monedas</div>
+          </div>
+        `;
+        const b = document.createElement("button");
+        b.className = "buyBtn";
+        b.textContent = `Comprar (${it.price})`;
+        b.disabled = !can;
+        b.addEventListener("click", ()=>{
+          if(state.coins < it.price) return;
+          addCoins(-it.price);
+          state.inventory[it.id] = (state.inventory[it.id]||0) + 1;
+          addXP(6);
+          if(!state.achievements.firstBuy){
+            state.achievements.firstBuy = true;
+            toast("🏆 Logro: Primera compra");
+            beep("ok");
+          }
+          say("¡Comprado!");
+          toast(`✅ +1 ${it.name} al inventario`);
+          save();
+          renderAll();
+          openShop();
+        });
+        div.appendChild(b);
+        grid.appendChild(div);
+      }
+      wrap.appendChild(grid);
+      wrap.appendChild(document.createElement("div")).style.height = "10px";
+    }
+
+    const foot = document.createElement("div");
+    foot.className = "tiny muted";
+    foot.innerHTML = `Tip: abrí 🎒 Inventario para usar los items.`;
+    wrap.appendChild(foot);
+
+    openModal("🛒 Tienda", wrap);
+  }
+
+  function openInventory(){
+    const wrap = document.createElement("div");
+
+    const list = document.createElement("div");
+    list.className = "invList";
+
+    const entries = SHOP.map(it => ({
+      ...it,
+      qty: state.inventory[it.id] || 0
+    })).filter(x => x.qty > 0);
+
+    if(entries.length === 0){
+      const p = document.createElement("div");
+      p.className = "tiny muted";
+      p.textContent = "Tu inventario está vacío. Comprá algo en la Tienda 🛒";
+      wrap.appendChild(p);
+      openModal("🎒 Inventario", wrap);
+      return;
+    }
+
+    for(const it of entries){
+      const row = document.createElement("div");
+      row.className = "invItem";
+      row.innerHTML = `
+        <div class="ico">${it.icon}</div>
+        <div>
+          <b>${it.name}</b>
+          <div class="desc">${it.desc}</div>
+          <div class="tiny muted">Cantidad: <span class="qty mono">${it.qty}</span></div>
+        </div>
+      `;
+      const use = document.createElement("button");
+      use.className = "useBtn";
+      use.textContent = "Usar";
+      use.disabled = it.qty <= 0;
+
+      use.addEventListener("click", ()=>{
+        if((state.inventory[it.id]||0) <= 0) return;
+        state.inventory[it.id] -= 1;
+        it.apply();
+        addXP(4);
+        say("¡Listo!");
+        beep("ok");
+        renderAll();
+        save();
+        openInventory();
+      });
+
+      row.appendChild(use);
+      list.appendChild(row);
+    }
+
+    wrap.appendChild(list);
+    openModal("🎒 Inventario", wrap);
+  }
+
+  function openSettings(){
+    const wrap = document.createElement("div");
+
+    const row1 = document.createElement("div");
+    row1.className = "row";
+    row1.style.marginBottom = "10px";
+
+    const mute = mkToggle("🔇 Mute", state.muted, (val)=>{
+      state.muted = val;
+      save();
+      toast(val ? "Mute ON" : "Mute OFF");
+    });
+
+    const night = mkToggle("🌙 Modo noche", state.night, (val)=>{
+      state.night = val;
+      applyTheme();
+      save();
+      toast(val ? "Modo noche" : "Modo día");
+      drawPou();
+    });
+
+    row1.appendChild(mute);
+    row1.appendChild(night);
+    wrap.appendChild(row1);
+
+    const notifWrap = document.createElement("div");
+    notifWrap.className = "toggle";
+    notifWrap.style.marginBottom = "10px";
+    notifWrap.style.justifyContent = "space-between";
+    notifWrap.innerHTML = `<div>🔔 Notificaciones (hambre/energía/higiene)</div>`;
+    const notifSwitch = document.createElement("div");
+    notifSwitch.className = "switch" + (state.notifications.enabled ? " on" : "");
+    notifSwitch.innerHTML = `<div class="knob"></div>`;
+    notifSwitch.addEventListener("click", async ()=>{
+      state.notifications.enabled = !state.notifications.enabled;
+      notifSwitch.classList.toggle("on", state.notifications.enabled);
+      save();
+      if(state.notifications.enabled && ("Notification" in window)){
+        try{
+          if(Notification.permission === "default"){
+            const p = await Notification.requestPermission();
+            toast(p === "granted" ? "Notificaciones activadas" : "Permiso no concedido");
+          } else if(Notification.permission === "denied"){
+            toast("Permiso denegado (revisá el navegador)");
+          } else {
+            toast("Notificaciones activadas");
+          }
+        }catch(e){}
+      } else {
+        toast(state.notifications.enabled ? "Notificaciones ON" : "Notificaciones OFF");
+      }
+    });
+    notifWrap.appendChild(notifSwitch);
+    wrap.appendChild(notifWrap);
+
+    const decay = document.createElement("div");
+    decay.className = "toggle";
+    decay.style.justifyContent = "space-between";
+    decay.innerHTML = `
+      <div>
+        ⏱ Decaimiento
+        <div class="tiny muted">Cada ${state.settings.decayIntervalSec}s (más bajo = más difícil)</div>
+      </div>
+    `;
+    const controls = document.createElement("div");
+    controls.style.display = "flex";
+    controls.style.gap = "8px";
+    const minus = document.createElement("button");
+    minus.className = "btn";
+    minus.textContent = "−";
+    const plus = document.createElement("button");
+    plus.className = "btn";
+    plus.textContent = "+";
+    minus.addEventListener("click", ()=>{
+      state.settings.decayIntervalSec = clamp(state.settings.decayIntervalSec - 1, 3, 12);
+      save(); renderAll(); openSettings();
+    });
+    plus.addEventListener("click", ()=>{
+      state.settings.decayIntervalSec = clamp(state.settings.decayIntervalSec + 1, 3, 12);
+      save(); renderAll(); openSettings();
+    });
+    controls.appendChild(minus);
+    controls.appendChild(plus);
+    decay.appendChild(controls);
+    wrap.appendChild(decay);
+
+    wrap.appendChild(document.createElement("div")).style.height = "10px";
+
+    const resetBox = document.createElement("div");
+    resetBox.className = "toggle danger";
+    resetBox.style.justifyContent = "space-between";
+    resetBox.innerHTML = `
+      <div>
+        ♻ Reset
+        <div class="tiny muted">Borra el guardado (localStorage)</div>
+      </div>
+    `;
+    const resetBtn = document.createElement("button");
+    resetBtn.className = "btn";
+    resetBtn.textContent = "Reset";
+    resetBtn.addEventListener("click", ()=>{
+      const ok = confirm("¿Seguro? Se borrará todo el progreso.");
+      if(ok){
+        resetSave();
+        closeModal();
+      }
+    });
+    resetBox.appendChild(resetBtn);
+    wrap.appendChild(resetBox);
+
+    wrap.appendChild(document.createElement("div")).style.height = "10px";
+    const about = document.createElement("div");
+    about.className = "tiny muted";
+    about.innerHTML = `
+      <b>Pou Lite</b> guarda automáticamente.<br>
+      Consejo: jugá 🎮 para ganar monedas y comprar items 🛒.
+    `;
+    wrap.appendChild(about);
+
+    openModal("⚙ Settings", wrap);
+    maybeRequestNotif();
+  }
+
+  function mkToggle(label, initial, onChange){
+    const box = document.createElement("div");
+    box.className = "toggle";
+    box.style.justifyContent = "space-between";
+    box.innerHTML = `<div>${label}</div>`;
+    const sw = document.createElement("div");
+    sw.className = "switch" + (initial ? " on" : "");
+    sw.innerHTML = `<div class="knob"></div>`;
+    sw.addEventListener("click", ()=>{
+      const val = !sw.classList.contains("on");
+      sw.classList.toggle("on", val);
+      onChange(val);
+    });
+    box.appendChild(sw);
+    return box;
+  }
+
+  /* -------------------------
+    Acciones rápidas
+  ------------------------- */
+  btnPet.addEventListener("click", ()=>{
+    addStat("fun", +10);
+    addStat("health", +2);
+    addXP(10);
+    say("¡Yay!");
+    toast("✨ Tu Pou está más contento");
+    beep("ok");
+    renderAll(); save();
+  });
+
+  btnSleep.addEventListener("click", ()=>{
+    const bonus = (state.stats.hunger<=0) ? 10 : 18;
+    addStat("energy", +bonus);
+    addStat("fun", -1);
+    addXP(6);
+    say("Zzz...");
+    beep("sleep");
+    renderAll(); save();
+  });
+
+  btnClean.addEventListener("click", ()=>{
+    addStat("hygiene", +18);
+    addStat("fun", -1);
+    addXP(5);
+    say("¡Limpio!");
+    beep("ok");
+    renderAll(); save();
+  });
+
+  btnHeal.addEventListener("click", ()=>{
+    addStat("health", +14);
+    addStat("energy", -1);
+    addXP(6);
+    say("Mejor...");
+    beep("ok");
+    renderAll(); save();
+  });
+
+  btnWork.addEventListener("click", ()=>{
+    const t = now();
+    if(state._lastWork && t - state._lastWork < 60_000){
+      const left = Math.ceil((60_000 - (t - state._lastWork))/1000);
+      toast(`⏳ Esperá ${left}s para otro trabajo`);
+      beep("bad");
+      return;
+    }
+    state._lastWork = t;
+    const earned = 12 + Math.floor(Math.random()*9);
+    addCoins(earned);
+    addStat("energy", -2);
+    addStat("fun", -1);
+    addXP(8);
+    toast(`🪙 Ganaste ${earned} monedas`);
+    say("¡Trabajo hecho!");
+    renderAll(); save();
+  });
+
+  /* -------------------------
+    Pou Canvas
+  ------------------------- */
+  const pouCanvas = $("#pouCanvas");
+  const pouCtx = pouCanvas.getContext("2d");
+
+  const pouAnim = {
+    t0: performance.now(),
+    blinkT: 0,
+    blinkEvery: 3200 + Math.random()*1200,
+    lastBlinkAt: performance.now(),
+    react: { wobble: 0, wobbleVel: 0 }
+  };
+
+  function resizeCanvasToDisplay(canvas, ctx){
+    const dpr = Math.max(1, window.devicePixelRatio || 1);
+    const rect = canvas.getBoundingClientRect();
+    const w = Math.max(2, Math.floor(rect.width * dpr));
+    const h = Math.max(2, Math.floor(rect.height * dpr));
+    if(canvas.width !== w || canvas.height !== h){
+      canvas.width = w; canvas.height = h;
+      ctx.setTransform(1,0,0,1,0,0);
+      ctx.scale(dpr, dpr);
+    }
+  }
+
+  function easeInOut(x){
+    return x<.5 ? 2*x*x : 1 - Math.pow(-2*x+2,2)/2;
+  }
+
+  function roundRect(ctx, x,y,w,h,r){
+    const rr = Math.min(r, w/2, h/2);
+    ctx.beginPath();
+    ctx.moveTo(x+rr, y);
+    ctx.lineTo(x+w-rr, y);
+    ctx.quadraticCurveTo(x+w, y, x+w, y+rr);
+    ctx.lineTo(x+w, y+h-rr);
+    ctx.quadraticCurveTo(x+w, y+h, x+w-rr, y+h);
+    ctx.lineTo(x+rr, y+h);
+    ctx.quadraticCurveTo(x, y+h, x, y+h-rr);
+    ctx.lineTo(x, y+rr);
+    ctx.quadraticCurveTo(x, y, x+rr, y);
+    ctx.closePath();
+  }
+
+  function drawPou(){
+    resizeCanvasToDisplay(pouCanvas, pouCtx);
+    const ctx = pouCtx;
+    const rect = pouCanvas.getBoundingClientRect();
+    const W = rect.width, H = rect.height;
+    ctx.clearRect(0,0,W,H);
+
+    const m = state.pou.mood;
+    const t = (performance.now() - pouAnim.t0)/1000;
+    const breath = Math.sin(t*2.2) * 0.012;
+    const wobble = pouAnim.react.wobble;
+
+    const baseTop = state.night ? "rgba(220,180,120,0.92)" : "rgba(245,205,145,0.95)";
+    const baseBot = state.night ? "rgba(175,120,75,0.92)" : "rgba(205,140,85,0.95)";
+    const outline = state.night ? "rgba(0,0,0,.35)" : "rgba(0,0,0,.25)";
+
+    const cx = W/2, cy = H*0.53;
+    const pouW = W*0.62;
+    const pouH = H*0.70*(1+breath);
+
+    ctx.save();
+    ctx.globalAlpha = state.night ? 0.25 : 0.18;
+    for(let i=0;i<10;i++){
+      const x = (Math.sin(t*0.6 + i*1.7)*0.5+0.5)*W;
+      const y = (Math.cos(t*0.7 + i*2.1)*0.5+0.5)*H*0.9;
+      ctx.beginPath();
+      ctx.arc(x,y, 2 + (i%3), 0, Math.PI*2);
+      ctx.fillStyle = "rgba(255,255,255,.9)";
+      ctx.fill();
+    }
+    ctx.restore();
+
+    const grad = ctx.createLinearGradient(cx, cy-pouH/2, cx, cy+pouH/2);
+    grad.addColorStop(0, baseTop);
+    grad.addColorStop(1, baseBot);
+
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(wobble*0.06);
+    ctx.scale(1+wobble*0.02, 1);
+
+    const rX = pouW/2, rY = pouH/2;
+    ctx.beginPath();
+    ctx.moveTo(0, -rY);
+    ctx.bezierCurveTo(rX*0.95, -rY, rX*1.05, rY*0.15, rX*0.70, rY*0.70);
+    ctx.bezierCurveTo(rX*0.20, rY*1.10, -rX*0.20, rY*1.10, -rX*0.70, rY*0.70);
+    ctx.bezierCurveTo(-rX*1.05, rY*0.15, -rX*0.95, -rY, 0, -rY);
+    ctx.closePath();
+
+    ctx.fillStyle = grad;
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = outline;
+    ctx.stroke();
+
+    const faceY = -rY*0.10;
+    const eyeY  = faceY - rY*0.07;
+    const eyeDX = rX*0.23;
+    const eyeR  = Math.max(5, Math.min(10, W*0.03));
+
+    const bt = performance.now();
+    const since = bt - pouAnim.lastBlinkAt;
+    if(since > pouAnim.blinkEvery){
+      pouAnim.lastBlinkAt = bt;
+      pouAnim.blinkEvery = 2800 + Math.random()*1800;
+      pouAnim.blinkT = 1;
+    }
+    pouAnim.blinkT = Math.max(0, pouAnim.blinkT - (1/10));
+    const blinkAmt = (pouAnim.blinkT>0) ? easeInOut(Math.sin(pouAnim.blinkT*Math.PI)) : 0;
+    const eyeOpen = 1 - blinkAmt;
+
+    const eyeTilt = (m==="sad") ? 0.18 : (m==="sick") ? -0.10 : 0.0;
+
+    function drawEye(x, y){
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(eyeTilt);
+
+      ctx.beginPath();
+      const ew = eyeR*1.55, eh = eyeR*1.25*eyeOpen + 1;
+      roundRect(ctx, -ew, -eh, ew*2, eh*2, eyeR*0.65);
+      ctx.fillStyle = "rgba(255,255,255,.96)";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(0,0,0,.22)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+
+      if(m!=="sleepy"){
+        ctx.beginPath();
+        ctx.arc(0, 0, eyeR*0.55, 0, Math.PI*2);
+        ctx.fillStyle = "rgba(0,0,0,.65)";
+        ctx.fill();
+        ctx.beginPath();
+        ctx.arc(-eyeR*0.18, -eyeR*0.18, eyeR*0.16, 0, Math.PI*2);
+        ctx.fillStyle = "rgba(255,255,255,.8)";
+        ctx.fill();
+      }
+      ctx.restore();
+    }
+
+    if(m==="sleepy"){
+      ctx.strokeStyle = "rgba(0,0,0,.50)";
+      ctx.lineWidth = 4;
+      ctx.lineCap = "round";
+      ctx.beginPath();
+      ctx.moveTo(-eyeDX-eyeR*1.4, eyeY);
+      ctx.quadraticCurveTo(-eyeDX, eyeY+eyeR*0.9, -eyeDX+eyeR*1.4, eyeY);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(eyeDX-eyeR*1.4, eyeY);
+      ctx.quadraticCurveTo(eyeDX, eyeY+eyeR*0.9, eyeDX+eyeR*1.4, eyeY);
+      ctx.stroke();
+    } else {
+      drawEye(-eyeDX, eyeY);
+      drawEye(eyeDX, eyeY);
+    }
+
+    const mouthY = faceY + rY*0.18;
+    ctx.strokeStyle = "rgba(0,0,0,.55)";
+    ctx.lineWidth = 5;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+
+    if(m==="happy"){
+      ctx.moveTo(-rX*0.18, mouthY);
+      ctx.quadraticCurveTo(0, mouthY + rY*0.16, rX*0.18, mouthY);
+    } else if(m==="sad"){
+      ctx.moveTo(-rX*0.18, mouthY + rY*0.12);
+      ctx.quadraticCurveTo(0, mouthY - rY*0.06, rX*0.18, mouthY + rY*0.12);
+    } else if(m==="sick"){
+      ctx.moveTo(-rX*0.16, mouthY + rY*0.06);
+      ctx.quadraticCurveTo(-rX*0.02, mouthY - rY*0.05, rX*0.14, mouthY + rY*0.10);
+    } else {
+      ctx.moveTo(-rX*0.10, mouthY);
+      ctx.quadraticCurveTo(0, mouthY + rY*0.10, rX*0.10, mouthY);
+    }
+    ctx.stroke();
+
+    if(m==="happy"){
+      ctx.globalAlpha = 0.22;
+      ctx.fillStyle = "rgba(231,76,60,.85)";
+      ctx.beginPath();
+      ctx.arc(-rX*0.28, faceY + rY*0.06, eyeR*0.75, 0, Math.PI*2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(rX*0.28, faceY + rY*0.06, eyeR*0.75, 0, Math.PI*2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    }
+    if(m==="sick"){
+      ctx.globalAlpha = 0.35;
+      ctx.fillStyle = "rgba(0, 200, 120, .7)";
+      for(let i=0;i<3;i++){
+        ctx.beginPath();
+        ctx.arc(-rX*0.25 + i*rX*0.17, faceY + rY*0.24 + Math.sin(t*2+i)*6, eyeR*0.42, 0, Math.PI*2);
+        ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    }
+
+    if(m==="sleepy"){
+      ctx.globalAlpha = 0.75;
+      ctx.fillStyle = state.night ? "rgba(231,240,255,.85)" : "rgba(0,0,0,.45)";
+      ctx.font = `900 ${Math.max(18, W*0.06)}px ui-sans-serif, system-ui`;
+      ctx.fillText("Z", rX*0.30, -rY*0.35 + Math.sin(t*2)*4);
+      ctx.globalAlpha = 1;
+    }
+
+    ctx.restore();
+
+    ctx.save();
+    const vg = ctx.createRadialGradient(cx, cy, Math.min(W,H)*0.10, cx, cy, Math.min(W,H)*0.62);
+    vg.addColorStop(0, "rgba(0,0,0,0)");
+    vg.addColorStop(1, state.night ? "rgba(0,0,0,0.18)" : "rgba(0,0,0,0.10)");
+    ctx.fillStyle = vg;
+    ctx.fillRect(0,0,W,H);
+    ctx.restore();
+  }
+
+  $("#pouWrap").addEventListener("pointerdown", ()=>{
+    pouAnim.react.wobbleVel += 0.9;
+    addStat("fun", +2);
+    addXP(2);
+    say(["¡Je!", "¡Hola!", "😊", "¡yupi!"][Math.floor(Math.random()*4)]);
+    beep("ok");
+    save(); renderAll();
+  });
+
+  function animate(){
+    pouAnim.react.wobbleVel *= 0.86;
+    pouAnim.react.wobble = lerp(pouAnim.react.wobble, pouAnim.react.wobbleVel, 0.16);
+    drawPou();
+    requestAnimationFrame(animate);
+  }
+  requestAnimationFrame(animate);
+  window.addEventListener("resize", drawPou);
+
+  /* ============================================================
+    ✅ NUEVO: HUB DE JUEGOS (3 minijuegos)
+  ============================================================ */
+  function openGameModal(){
+    const wrap = document.createElement("div");
+    wrap.innerHTML = `
+      <div class="row" style="margin-bottom:10px">
+        <div class="pill">🎮 Elegí un juego</div>
+        <div class="pill mono" id="gameRecordPill">Récord: —</div>
+      </div>
+
+      <div class="row" style="margin-bottom:10px">
+        <button class="btn primary" id="pickCatch">🎯 Atrapa Monedas</button>
+        <button class="btn" id="pickReact">⚡ Reacción</button>
+        <button class="btn" id="pickPop">🎈 Burbujas</button>
+      </div>
+
+      <div class="gameHud" style="margin-bottom:10px">
+        <div><b>Score:</b> <span class="mono" id="gScore">0</span></div>
+        <div><b>Tiempo:</b> <span class="mono" id="gTime">0</span></div>
+        <div style="display:flex; gap:8px; align-items:center;">
+          <button class="btn primary" id="gStart">▶ Jugar</button>
+          <button class="btn" id="gHow">❓</button>
+        </div>
+      </div>
+
+      <div class="gameBox" style="height:min(60vh,420px); margin-bottom:8px">
+        <canvas id="gameCanvas"></canvas>
+      </div>
+
+      <div class="tiny muted" id="gHint">Elegí un juego arriba.</div>
+    `;
+
+    openModal("🎮 Juegos", wrap);
+
+    const recordPill = $("#gameRecordPill");
+    const scoreEl = $("#gScore");
+    const timeEl  = $("#gTime");
+    const startBtn = $("#gStart");
+    const howBtn = $("#gHow");
+    const hintEl = $("#gHint");
+
+    const pickCatch = $("#pickCatch");
+    const pickReact = $("#pickReact");
+    const pickPop   = $("#pickPop");
+
+    const canvas = $("#gameCanvas");
+    const ctx = canvas.getContext("2d");
+
+    const bests = state.game.bests || (state.game.bests = {catch:0, react:9999, pop:0});
+
+    const hub = {
+      mode: "catch",
+      running: false,
+      tLeft: 0,
+      score: 0,
+      lastT: performance.now(),
+      pointerActive: false,
+      basketX: 0.5,
+      items: [],
+      spawnAcc: 0,
+
+      reactPhase: "idle", // idle|wait|go|done
+      reactGoAt: 0,
+      reactResultMs: 0,
+
+      pops: [],
+      popMisses: 0
+    };
+
+    function resize(){
+      const dpr = Math.max(1, window.devicePixelRatio || 1);
+      const r = canvas.getBoundingClientRect();
+      canvas.width = Math.floor(r.width * dpr);
+      canvas.height = Math.floor(r.height * dpr);
+      ctx.setTransform(1,0,0,1,0,0);
+      ctx.scale(dpr, dpr);
+    }
+    resize();
+
+    function setMode(mode){
+      hub.mode = mode;
+      hub.running = false;
+      hub.score = 0;
+      hub.tLeft = 0;
+      hub.items = [];
+      hub.pops = [];
+      hub.popMisses = 0;
+      hub.spawnAcc = 0;
+      hub.reactPhase = "idle";
+      hub.reactResultMs = 0;
+
+      pickCatch.classList.toggle("primary", mode==="catch");
+      pickReact.classList.toggle("primary", mode==="react");
+      pickPop.classList.toggle("primary", mode==="pop");
+
+      if(mode==="catch"){
+        recordPill.textContent = `Récord: ${fmt(bests.catch)} pts`;
+        hintEl.textContent = "🎯 Atrapa Monedas: mové la cesta con mouse/dedo. Amarillas +1, rojas -2. 2 monedas por punto.";
+        timeEl.textContent = "20s";
+      }else if(mode==="react"){
+        recordPill.textContent = `Mejor: ${bests.react===9999 ? "—" : (bests.react+"ms")}`;
+        hintEl.textContent = "⚡ Reacción: tocá cuando aparezca ¡YA! (si tocás antes perdés). Más rápido = más monedas.";
+        timeEl.textContent = "—";
+      }else{
+        recordPill.textContent = `Récord: ${fmt(bests.pop)} pts`;
+        hintEl.textContent = "🎈 Burbujas: tocá burbujas antes que desaparezcan. 1 moneda por punto (+10 si hacés 25+).";
+        timeEl.textContent = "25s";
+      }
+
+      scoreEl.textContent = "0";
+      save();
+      renderAll();
+    }
+
+    function start(){
+      if(hub.running) return;
+
+      addStat("energy", -2);
+      hub.running = true;
+      hub.score = 0;
+      hub.lastT = performance.now();
+
+      if(hub.mode==="catch"){
+        hub.tLeft = 20;
+        hub.items = [];
+        hub.spawnAcc = 0;
+        toast("🎯 ¡Atrapá monedas!");
+      }
+      if(hub.mode==="react"){
+        hub.reactPhase = "wait";
+        const t = performance.now();
+        hub.reactGoAt = t + (900 + Math.random()*1800);
+        toast("⚡ Preparado...");
+      }
+      if(hub.mode==="pop"){
+        hub.tLeft = 25;
+        hub.pops = [];
+        hub.popMisses = 0;
+        hub.spawnAcc = 0;
+        toast("🎈 ¡Reventá burbujas!");
+      }
+
+      beep("ok");
+      save(); renderAll();
+      requestAnimationFrame(loop);
+    }
+
+    function endGame(){
+      hub.running = false;
+
+      if(hub.mode==="catch"){
+        const earned = hub.score * 2;
+        if(hub.score > bests.catch){
+          bests.catch = hub.score;
+          toast("🔥 ¡Nuevo récord en Atrapa Monedas!");
+          beep("ok");
+        }
+        if(!state.achievements.firstGame){
+          state.achievements.firstGame = true;
+          toast("🏆 Logro: Primer juego");
+          beep("ok");
+        }
+        addCoins(earned);
+        addXP(earned>0 ? 12 : 3);
+        addStat("hygiene", -2);
+        say(earned>0 ? `+${earned} monedas` : "¡Intentá de nuevo!");
+      }
+
+      if(hub.mode==="react"){
+        const ms = hub.reactResultMs || 9999;
+        const earned = clamp(Math.round(36 - ms/25), 4, 30);
+        if(ms < bests.react){
+          bests.react = ms;
+          toast("🔥 ¡Nuevo récord de Reacción!");
+          beep("ok");
+        }
+        if(!state.achievements.firstGame){
+          state.achievements.firstGame = true;
+          toast("🏆 Logro: Primer juego");
+          beep("ok");
+        }
+        addCoins(earned);
+        addXP(earned>=20 ? 16 : 10);
+        addStat("fun", +6);
+        say(`⚡ ${ms}ms  •  +${earned} monedas`);
+      }
+
+      if(hub.mode==="pop"){
+        const earned = hub.score + (hub.score>=25 ? 10 : 0);
+        if(hub.score > bests.pop){
+          bests.pop = hub.score;
+          toast("🔥 ¡Nuevo récord en Burbujas!");
+          beep("ok");
+        }
+        if(!state.achievements.firstGame){
+          state.achievements.firstGame = true;
+          toast("🏆 Logro: Primer juego");
+          beep("ok");
+        }
+        addCoins(earned);
+        addXP(earned>0 ? 12 : 3);
+        addStat("fun", +8);
+        say(`🎈 +${earned} monedas`);
+      }
+
+      save(); renderAll();
+      setMode(hub.mode); // refresca pill del récord
+    }
+
+    function setXFromClientX(clientX){
+      const r = canvas.getBoundingClientRect();
+      const x = (clientX - r.left) / r.width;
+      hub.basketX = clamp(x, 0, 1);
+    }
+
+    function handleTap(clientX, clientY){
+      if(!hub.running) return;
+
+      if(hub.mode==="react"){
+        if(hub.reactPhase==="wait"){
+          hub.reactPhase="done";
+          hub.reactResultMs = 9999;
+          toast("❌ Muy pronto!");
+          beep("bad");
+          endGame();
+          return;
+        }
+        if(hub.reactPhase==="go"){
+          hub.reactPhase="done";
+          hub.reactResultMs = Math.max(0, Math.round(performance.now() - hub.reactGoAt));
+          beep("ok");
+          endGame();
+          return;
+        }
+        return;
+      }
+
+      if(hub.mode==="pop"){
+        const r = canvas.getBoundingClientRect();
+        const x = clientX - r.left;
+        const y = clientY - r.top;
+
+        let hit = -1;
+        for(let i=0;i<hub.pops.length;i++){
+          const p = hub.pops[i];
+          const dx = x - p.x, dy = y - p.y;
+          if(dx*dx + dy*dy <= p.rad*p.rad){
+            hit = i; break;
+          }
+        }
+        if(hit>=0){
+          hub.pops.splice(hit,1);
+          hub.score += 1;
+          beep("coin");
+        }else{
+          hub.popMisses += 1;
+          beep("bad");
+        }
+      }
+    }
+
+    canvas.addEventListener("pointerdown", (e)=>{
+      canvas.setPointerCapture?.(e.pointerId);
+      hub.pointerActive = true;
+      setXFromClientX(e.clientX);
+      handleTap(e.clientX, e.clientY);
+    });
+    canvas.addEventListener("pointermove", (e)=>{
+      if(!hub.pointerActive) return;
+      setXFromClientX(e.clientX);
+    });
+    canvas.addEventListener("pointerup", ()=> hub.pointerActive=false);
+    canvas.addEventListener("pointercancel", ()=> hub.pointerActive=false);
+
+    function spawnCatch(){
+      const x = Math.random();
+      const type = Math.random() < 0.12 ? "bad" : "coin";
+      const vy = (type==="bad") ? (0.58 + Math.random()*0.30) : (0.45 + Math.random()*0.25);
+      hub.items.push({x, y:-0.05, vy, type});
+    }
+
+    function spawnPop(){
+      const r = canvas.getBoundingClientRect();
+      const W = r.width, H = r.height;
+      const rad = Math.max(14, W*0.04);
+      const x = rad + Math.random()*(W - rad*2);
+      const y = rad + Math.random()*(H*0.70 - rad*2);
+      const life = 1.2 + Math.random()*0.8;
+      hub.pops.push({x,y,rad,life});
+    }
+
+    function step(dt){
+      if(!hub.running) return;
+
+      if(hub.mode==="catch"){
+        hub.tLeft -= dt;
+        if(hub.tLeft<=0){ hub.tLeft=0; endGame(); return; }
+
+        hub.spawnAcc += dt;
+        while(hub.spawnAcc >= 0.35){
+          hub.spawnAcc -= 0.35;
+          spawnCatch();
+        }
+
+        const r = canvas.getBoundingClientRect();
+        const W = r.width, H = r.height;
+
+        const basketW = W*0.18;
+        const basketH = H*0.06;
+        const basketY = H*0.86;
+        const basketX = clamp(hub.basketX*W, basketW/2, W-basketW/2);
+
+        for(const it of hub.items) it.y += it.vy * dt;
+
+        hub.items = hub.items.filter(it=>{
+          const px = it.x*W;
+          const py = it.y*H;
+          if(py > H + 40) return false;
+
+          const inX = Math.abs(px - basketX) < basketW*0.52;
+          const inY = (py > basketY - basketH*0.8) && (py < basketY + basketH*0.8);
+          if(inX && inY){
+            if(it.type==="coin"){ hub.score += 1; beep("coin"); }
+            else { hub.score = Math.max(0, hub.score - 2); beep("bad"); }
+            return false;
+          }
+          return true;
+        });
+
+        scoreEl.textContent = fmt(hub.score);
+        timeEl.textContent = `${fmt(hub.tLeft)}s`;
+        return;
+      }
+
+      if(hub.mode==="react"){
+        if(hub.reactPhase==="wait" && performance.now() >= hub.reactGoAt){
+          hub.reactPhase = "go";
+          beep("ok");
+        }
+        scoreEl.textContent = "—";
+        timeEl.textContent = (hub.reactPhase==="go") ? "¡YA!" : "…";
+        return;
+      }
+
+      if(hub.mode==="pop"){
+        hub.tLeft -= dt;
+        if(hub.tLeft<=0){ hub.tLeft=0; endGame(); return; }
+
+        hub.spawnAcc += dt;
+        while(hub.spawnAcc >= 0.42){
+          hub.spawnAcc -= 0.42;
+          spawnPop();
+        }
+
+        for(const p of hub.pops) p.life -= dt;
+        const before = hub.pops.length;
+        hub.pops = hub.pops.filter(p => p.life > 0);
+        hub.popMisses += (before - hub.pops.length);
+
+        scoreEl.textContent = fmt(hub.score);
+        timeEl.textContent = `${fmt(hub.tLeft)}s`;
+      }
+    }
+
+    function drawCoin(x,y,r){
+      const g = ctx.createRadialGradient(x-r*0.3,y-r*0.35, r*0.2, x,y,r);
+      g.addColorStop(0, "rgba(255,255,255,.9)");
+      g.addColorStop(0.35, "rgba(241,196,15,.9)");
+      g.addColorStop(1, "rgba(212,163,7,.95)");
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill();
+      ctx.strokeStyle = "rgba(0,0,0,.25)";
+      ctx.lineWidth = 2;
+      ctx.stroke();
+      ctx.fillStyle = "rgba(0,0,0,.25)";
+      ctx.font = `900 ${r*1.1}px ui-sans-serif, system-ui`;
+      ctx.textAlign="center"; ctx.textBaseline="middle";
+      ctx.fillText("$", x, y+1);
+    }
+    function drawBad(x,y,r){
+      ctx.save();
+      ctx.translate(x,y);
+      ctx.fillStyle = "rgba(231,76,60,.92)";
+      ctx.beginPath(); ctx.arc(0,0,r,0,Math.PI*2); ctx.fill();
+      ctx.strokeStyle = "rgba(0,0,0,.25)";
+      ctx.lineWidth=2; ctx.stroke();
+      ctx.restore();
+    }
+
+    function draw(){
+      const r = canvas.getBoundingClientRect();
+      const W = r.width, H = r.height;
+      ctx.clearRect(0,0,W,H);
+
+      // fondo puntitos
+      ctx.save();
+      ctx.globalAlpha = 0.10;
+      ctx.fillStyle = state.night ? "#ffffff" : "#000000";
+      for(let i=0;i<22;i++){
+        const x = (Math.sin(performance.now()/1200 + i)*0.5+0.5)*W;
+        const y = (Math.cos(performance.now()/1000 + i*1.3)*0.5+0.5)*H;
+        ctx.beginPath(); ctx.arc(x,y, 2+(i%3), 0, Math.PI*2); ctx.fill();
+      }
+      ctx.restore();
+
+      if(hub.mode==="catch"){
+        for(const it of hub.items){
+          const x = it.x*W;
+          const y = it.y*H;
+          const rr = Math.max(10, W*0.03);
+          if(it.type==="coin") drawCoin(x,y,rr);
+          else drawBad(x,y,rr);
+        }
+        const basketW = W*0.18;
+        const basketH = H*0.06;
+        const basketY = H*0.86;
+        const bx = clamp(hub.basketX*W, basketW/2, W-basketW/2);
+
+        ctx.save();
+        ctx.translate(bx, basketY);
+        ctx.fillStyle = state.night ? "rgba(231,240,255,.9)" : "rgba(255,255,255,.92)";
+        ctx.strokeStyle = "rgba(0,0,0,.25)";
+        ctx.lineWidth = 2;
+        roundRect(ctx, -basketW/2, -basketH/2, basketW, basketH, 12);
+        ctx.fill(); ctx.stroke();
+        ctx.beginPath();
+        ctx.arc(0, -basketH/2, basketW*0.30, Math.PI, 0);
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      if(hub.mode==="react"){
+        const msg = (hub.reactPhase==="go") ? "¡YA!" : "…";
+        ctx.save();
+        ctx.font = `950 ${Math.max(28, W*0.10)}px ui-sans-serif, system-ui`;
+        ctx.textAlign = "center";
+        ctx.textBaseline = "middle";
+        ctx.fillStyle = hub.reactPhase==="go" ? "rgba(46,204,113,.95)" : (state.night ? "rgba(231,240,255,.75)" : "rgba(0,0,0,.45)");
+        ctx.fillText(msg, W/2, H/2);
+        ctx.restore();
+      }
+
+      if(hub.mode==="pop"){
+        for(const p of hub.pops){
+          const a = clamp(p.life/2, 0, 1);
+          ctx.save();
+          ctx.globalAlpha = 0.55 + a*0.35;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.rad, 0, Math.PI*2);
+          ctx.fillStyle = "rgba(58,166,255,.45)";
+          ctx.fill();
+          ctx.lineWidth = 2;
+          ctx.strokeStyle = "rgba(255,255,255,.55)";
+          ctx.stroke();
+          ctx.globalAlpha = 0.35 + a*0.25;
+          ctx.beginPath();
+          ctx.arc(p.x - p.rad*0.25, p.y - p.rad*0.25, p.rad*0.25, 0, Math.PI*2);
+          ctx.fillStyle = "rgba(255,255,255,.9)";
+          ctx.fill();
+          ctx.restore();
+        }
+      }
+
+      if(overlay.classList.contains("show")) requestAnimationFrame(draw);
+    }
+
+    function loop(){
+      if(!hub.running) return;
+      const t = performance.now();
+      const dt = clamp((t - hub.lastT)/1000, 0, 0.05);
+      hub.lastT = t;
+      step(dt);
+      requestAnimationFrame(loop);
+    }
+
+    startBtn.addEventListener("click", start);
+
+    howBtn.addEventListener("click", ()=>{
+      if(hub.mode==="catch"){
+        alert("Atrapa Monedas:\n- Mueve la cesta con mouse o dedo.\n- Amarillas: +1\n- Rojas: -2\n- Recompensa: 2 monedas por punto.");
+      } else if(hub.mode==="react"){
+        alert("Reacción:\n- Tocá/clic cuando aparezca ¡YA!\n- Si tocás antes: perdés.\n- Mejor récord = menor ms.\n- Recompensa depende de tu tiempo.");
+      } else {
+        alert("Burbujas:\n- Tocá burbujas antes que desaparezcan.\n- 1 moneda por punto (+10 si hacés 25+).");
+      }
+    });
+
+    pickCatch.addEventListener("click", ()=> setMode("catch"));
+    pickReact.addEventListener("click", ()=> setMode("react"));
+    pickPop.addEventListener("click", ()=> setMode("pop"));
+
+    setMode("catch");
+    requestAnimationFrame(draw);
+  }
+
+  /* -------------------------
+    Ciclo de tiempo real + guardado
+  ------------------------- */
+  function processOfflineDecay(){
+    const t = now();
+    const last = state.lastTick || t;
+    const elapsed = Math.max(0, (t - last)/1000);
+    tickDecay(elapsed);
+    state.pou.mood = getMood();
+    save();
+  }
+
+  document.addEventListener("visibilitychange", ()=>{
+    if(!document.hidden){
+      processOfflineDecay();
+      renderAll();
+    } else {
+      save();
+    }
+  });
+
+  function mainLoop(){
+    const t = now();
+    const last = state.lastTick || t;
+    const elapsed = Math.max(0, (t - last)/1000);
+    tickDecay(elapsed);
+
+    state.pou.mood = getMood();
+
+    if(state.pou.mood === "sleepy" && state.stats.energy <= 5){
+      addStat("energy", +0.6);
+    }
+
+    save();
+    renderAll();
+    setTimeout(mainLoop, 1000);
+  }
+/* =========================
+   ⭐ SISTEMA PRO EXPANSION
+========================= */
+
+// ===== crecimiento por nivel =====
+function pouSizeByLevel(){
+  if(state.level < 5) return 1;
+  if(state.level < 15) return 1.15;
+  if(state.level < 30) return 1.35;
+  return 1.6;
+}
+
+// aplicar tamaño visual
+const originalDrawPou = drawPou;
+drawPou = function(){
+  const scale = pouSizeByLevel();
+  pouCanvas.style.transform = `scale(${scale})`;
+  originalDrawPou();
+};
+
+// ===== misiones diarias =====
+state.missions ||= {last:0, list:[], done:{}};
+
+function generateMissions(){
+  state.missions.last = Date.now();
+  state.missions.done = {};
+  state.missions.list = [
+    {id:"feed", text:"Alimentar 2 veces", goal:2, progress:0, reward:25},
+    {id:"play", text:"Jugar 1 minijuego", goal:1, progress:0, reward:30},
+    {id:"clean", text:"Limpiar 2 veces", goal:2, progress:0, reward:20}
+  ];
+}
+if(!state.missions.list.length) generateMissions();
+
+// revisar reset diario
+setInterval(()=>{
+  const day = 86400000;
+  if(Date.now() - state.missions.last > day){
+    generateMissions();
+    toast("🆕 Nuevas misiones diarias");
+    save();
+  }
+},60000);
+
+// progreso misión
+function progressMission(id){
+  for(const m of state.missions.list){
+    if(m.id===id && !state.missions.done[id]){
+      m.progress++;
+      if(m.progress>=m.goal){
+        state.missions.done[id]=true;
+        addCoins(m.reward);
+        addXP(20);
+        toast("🎯 Misión completada: "+m.text);
+      }
+    }
+  }
+}
+
+// enganchar acciones
+const oldPet = btnPet.onclick;
+btnPet.addEventListener("click",()=>progressMission("play"));
+btnClean.addEventListener("click",()=>progressMission("clean"));
+btnSleep.addEventListener("click",()=>progressMission("feed"));
+
+// ===== estados negativos =====
+function applyStates(){
+  if(state.stats.hygiene<20){
+    state.pou.dirty=true;
+  } else state.pou.dirty=false;
+
+  if(state.stats.health<25){
+    state.pou.sick=true;
+  } else state.pou.sick=false;
+}
+setInterval(applyStates,2000);
+
+// efectos estados
+const oldAddCoins = addCoins;
+addCoins = function(n){
+  if(state.pou.dirty) n = Math.floor(n*0.8);
+  oldAddCoins(n);
+}
+
+// ===== skins =====
+state.skin ||= "brown";
+function nextSkin(){
+  const skins=["brown","green","blue","pink","gold"];
+  let i=skins.indexOf(state.skin);
+  i=(i+1)%skins.length;
+  state.skin=skins[i];
+  toast("🎨 Nuevo color Pou");
+  save();
+}
+document.addEventListener("keydown",(e)=>{
+  if(e.key==="k") nextSkin();
+});
+
+// ===== historial =====
+state.log ||= [];
+function addLog(t){
+  state.log.unshift(t);
+  if(state.log.length>20) state.log.pop();
+  save();
+}
+
+// ejemplos log
+const oldAddXP = addXP;
+addXP = function(n){
+  oldAddXP(n);
+  addLog("XP +"+n);
+}
+
+// ===== mostrar misiones en pantalla =====
+function renderMissions(){
+  let box=document.getElementById("missionsBox");
+  if(!box){
+    box=document.createElement("div");
+    box.id="missionsBox";
+    box.style.position="absolute";
+    box.style.right="10px";
+    box.style.top="90px";
+    box.style.background="rgba(0,0,0,.5)";
+    box.style.padding="10px";
+    box.style.borderRadius="12px";
+    box.style.fontSize="12px";
+    document.body.appendChild(box);
+  }
+  box.innerHTML="<b>Misiones</b><br>";
+  for(const m of state.missions.list){
+    box.innerHTML+=`${m.text} ${m.progress}/${m.goal}<br>`;
+  }
+}
+setInterval(renderMissions,1000);
+
+// ===== animación monedas =====
+function coinAnim(){
+  const c=document.createElement("div");
+  c.textContent="🪙";
+  c.style.position="fixed";
+  c.style.left="50%";
+  c.style.top="60%";
+  c.style.fontSize="24px";
+  c.style.transition="1s";
+  document.body.appendChild(c);
+  setTimeout(()=>{
+    c.style.top="10px";
+    c.style.left="80%";
+    c.style.opacity="0";
+  },50);
+  setTimeout(()=>c.remove(),1000);
+}
+const oldCoins = addCoins;
+addCoins = function(n){
+  if(n>0) coinAnim();
+  oldCoins(n);
+};
+
+  /* -------------------------
+    Inicialización
+  ------------------------- */
+  processOfflineDecay();
+  renderAll();
+  mainLoop();
+  setTab("home");
+})();
+</script>
+</body>
+</html>
